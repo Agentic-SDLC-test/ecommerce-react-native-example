@@ -282,6 +282,75 @@ let orders = [
   },
 ];
 
+let reviews = [
+  {
+    _id: "review001",
+    productId: "prod001",
+    userId: "user001",
+    rating: 5,
+    comment: "Soft, fits well and great value.",
+    verifiedPurchase: true,
+    hidden: false,
+    createdAt: new Date("2024-01-20T10:00:00Z").toISOString(),
+    updatedAt: new Date("2024-01-20T10:00:00Z").toISOString(),
+  },
+  {
+    _id: "review002",
+    productId: "prod003",
+    userId: "user001",
+    rating: 4,
+    comment: "Good sound quality, battery lasts all day.",
+    verifiedPurchase: true,
+    hidden: false,
+    createdAt: new Date("2024-01-21T12:00:00Z").toISOString(),
+    updatedAt: new Date("2024-01-21T12:00:00Z").toISOString(),
+  },
+  {
+    _id: "review003",
+    productId: "prod005",
+    userId: "user002",
+    rating: 3,
+    comment: "Does the job, a bit greasy.",
+    verifiedPurchase: true,
+    hidden: false,
+    createdAt: new Date("2024-01-22T09:00:00Z").toISOString(),
+    updatedAt: new Date("2024-01-22T09:00:00Z").toISOString(),
+  },
+];
+
+const REVIEW_COMMENT_MAX_LENGTH = 500;
+const NOT_PURCHASER_REASON = "Only customers who purchased this product can review it";
+
+// ─── Review helpers ───────────────────────────────────────────────────────────
+const logReview = (event, fields) => console.log(JSON.stringify({ event, ...fields }));
+
+const hasPurchased = (userId, productId) =>
+  orders.some((o) => o.user._id === userId && o.items.some((i) => i.productId._id === productId));
+
+const computeSummary = (productId) => {
+  const visible = reviews.filter((r) => r.productId === productId && !r.hidden);
+  const distribution = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
+  visible.forEach((r) => {
+    distribution[r.rating] += 1;
+  });
+  const total = visible.reduce((sum, r) => sum + r.rating, 0);
+  const average = visible.length ? Math.round((total / visible.length) * 10) / 10 : 0;
+  return { average, count: visible.length, distribution };
+};
+
+const reviewer = (r) => users.find((u) => u._id === r.userId);
+
+const publicReview = (r) => ({
+  _id: r._id,
+  productId: r.productId,
+  user: { _id: r.userId, name: reviewer(r) ? reviewer(r).name : "Customer" },
+  rating: r.rating,
+  comment: r.comment,
+  verifiedPurchase: r.verifiedPurchase,
+  createdAt: r.createdAt,
+  updatedAt: r.updatedAt,
+});
+
 // ─── Auth middleware (simple token check) ─────────────────────────────────────
 const authMiddleware = (req, res, next) => {
   const token = req.headers["x-auth-token"];
@@ -534,6 +603,136 @@ app.post("/checkout", authMiddleware, (req, res) => {
   };
   orders.push(newOrder);
   res.json({ success: true, message: "Order placed successfully", data: newOrder });
+});
+
+// ─── Reviews ──────────────────────────────────────────────────────────────────
+
+// GET /reviews?productId=&limit=  (public; hidden reviews excluded)
+app.get("/reviews", (req, res) => {
+  const { productId } = req.query;
+  if (!productId) {
+    return res.status(400).json({ success: false, message: "productId is required" });
+  }
+  const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 20, 1), 50);
+  const list = reviews
+    .filter((r) => r.productId === productId && !r.hidden)
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+    .slice(0, limit)
+    .map(publicReview);
+  res.json({ success: true, data: { summary: computeSummary(productId), reviews: list } });
+});
+
+// GET /review-eligibility?productId=  (user)
+app.get("/review-eligibility", authMiddleware, (req, res) => {
+  const { productId } = req.query;
+  if (!productId) {
+    return res.status(400).json({ success: false, message: "productId is required" });
+  }
+  const canReview = hasPurchased(req.user._id, productId);
+  const mine = reviews.find((r) => r.userId === req.user._id && r.productId === productId);
+  res.json({
+    success: true,
+    data: {
+      canReview,
+      reason: canReview ? null : NOT_PURCHASER_REASON,
+      myReview: mine ? { ...publicReview(mine), hidden: mine.hidden } : null,
+    },
+  });
+});
+
+// POST /review  (user: create or edit own review)
+app.post("/review", authMiddleware, (req, res) => {
+  const { productId, rating } = req.body;
+  const userId = req.user._id;
+  if (!productId || !products.some((p) => p._id === productId)) {
+    return res.status(400).json({ success: false, message: "Product not found" });
+  }
+  if (!Number.isInteger(rating) || rating < 1 || rating > 5) {
+    logReview("review.rejected", { productId, userId, reason: "invalid_rating" });
+    return res.status(400).json({ success: false, message: "Rating must be an integer between 1 and 5" });
+  }
+  let comment = req.body.comment === undefined || req.body.comment === null ? "" : req.body.comment;
+  if (typeof comment !== "string" || comment.trim().length > REVIEW_COMMENT_MAX_LENGTH) {
+    logReview("review.rejected", { productId, userId, reason: "invalid_comment" });
+    return res.status(400).json({ success: false, message: "Comment must be 500 characters or fewer" });
+  }
+  comment = comment.trim();
+  if (!hasPurchased(userId, productId)) {
+    logReview("review.rejected", { productId, userId, reason: "not_purchaser" });
+    return res.status(403).json({ success: false, message: "You can only review products you have purchased" });
+  }
+  const now = new Date().toISOString();
+  const existing = reviews.find((r) => r.userId === userId && r.productId === productId);
+  if (existing) {
+    existing.rating = rating;
+    existing.comment = comment;
+    existing.updatedAt = now;
+    logReview("review.submitted", { reviewId: existing._id, productId, userId, rating, created: false });
+    return res.json({ success: true, message: "Review updated", data: publicReview(existing) });
+  }
+  const created = {
+    _id: uuidv4(),
+    productId,
+    userId,
+    rating,
+    comment,
+    verifiedPurchase: true,
+    hidden: false,
+    createdAt: now,
+    updatedAt: now,
+  };
+  reviews.push(created);
+  logReview("review.submitted", { reviewId: created._id, productId, userId, rating, created: true });
+  res.status(201).json({ success: true, message: "Review submitted", data: publicReview(created) });
+});
+
+// GET /admin/reviews  (admin: all reviews including hidden)
+app.get("/admin/reviews", adminMiddleware, (req, res) => {
+  const data = reviews
+    .slice()
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+    .map((r) => {
+      const u = reviewer(r);
+      const product = products.find((p) => p._id === r.productId);
+      return {
+        ...publicReview(r),
+        hidden: r.hidden,
+        productTitle: product ? product.title : "Unknown Product",
+        user: { _id: r.userId, name: u ? u.name : "Customer", email: u ? u.email : "" },
+      };
+    });
+  res.json({ success: true, data });
+});
+
+// GET /admin/review-visibility?id=&hidden=true|false  (admin)
+app.get("/admin/review-visibility", adminMiddleware, (req, res) => {
+  const { id, hidden } = req.query;
+  if (hidden !== "true" && hidden !== "false") {
+    return res.status(400).json({ success: false, message: "hidden must be true or false" });
+  }
+  const review = reviews.find((r) => r._id === id);
+  if (!review) {
+    return res.status(404).json({ success: false, message: "Review not found" });
+  }
+  review.hidden = hidden === "true";
+  review.updatedAt = new Date().toISOString();
+  logReview("review.visibility_changed", { reviewId: review._id, adminId: req.user._id, hidden: review.hidden });
+  res.json({
+    success: true,
+    message: review.hidden ? "Review hidden" : "Review visible",
+    data: { ...publicReview(review), hidden: review.hidden },
+  });
+});
+
+// GET /admin/delete-review?id=  (admin: permanent removal)
+app.get("/admin/delete-review", adminMiddleware, (req, res) => {
+  const index = reviews.findIndex((r) => r._id === req.query.id);
+  if (index === -1) {
+    return res.status(404).json({ success: false, message: "Review not found" });
+  }
+  const [removed] = reviews.splice(index, 1);
+  logReview("review.removed", { reviewId: removed._id, adminId: req.user._id });
+  res.json({ success: true, message: "Review removed" });
 });
 
 // GET /delete-user?id=

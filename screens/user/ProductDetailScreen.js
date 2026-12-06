@@ -5,6 +5,7 @@ import {
   View,
   StatusBar,
   Text,
+  ScrollView,
 } from "react-native";
 import React, { useState, useEffect } from "react";
 import { Ionicons } from "@expo/vector-icons";
@@ -16,6 +17,7 @@ import { bindActionCreators } from "redux";
 import * as actionCreaters from "../../states/actionCreaters/actionCreaters";
 import * as api from "../../api";
 import CustomAlert from "../../components/CustomAlert/CustomAlert";
+import ReviewSection from "../../components/ReviewSection";
 
 const ProductDetailScreen = ({ navigation, route }) => {
   const { product } = route.params;
@@ -175,6 +177,10 @@ const ProductDetailScreen = ({ navigation, route }) => {
         </View>
         <CustomAlert message={error} type={alertType} testID="product-detail-alert" />
         <View style={styles.productInfoContainer}>
+          <ScrollView
+            style={styles.productInfoScroll}
+            testID="product-detail-scroll"
+          >
           <View style={styles.productInfoTopContainer}>
             <View style={styles.productNameContaier}>
               <Text style={styles.productNameText} testID="product-detail-title">{product?.title}</Text>
@@ -208,7 +214,9 @@ const ProductDetailScreen = ({ navigation, route }) => {
               <Text style={styles.secondaryTextSm} testID="product-detail-description-label">Description:</Text>
               <Text testID="product-detail-description">{product?.description}</Text>
             </View>
+            <ReviewSection productId={product?._id} />
           </View>
+          </ScrollView>
           <View style={styles.productInfoBottomContainer}>
             <View style={styles.counterContainer}>
               <View style={styles.counter}>
@@ -309,15 +317,17 @@ const styles = StyleSheet.create({
     width: 300,
     resizeMode: "contain",
   },
+  productInfoScroll: {
+    width: "100%",
+    flex: 1,
+  },
   productInfoTopContainer: {
     marginTop: 20,
     display: "flex",
     flexDirection: "column",
     alignItems: "center",
     justifyContent: "flex-start",
-    height: "100%",
     width: "100%",
-    flex: 1,
   },
   productInfoBottomContainer: {
     display: "flex",
