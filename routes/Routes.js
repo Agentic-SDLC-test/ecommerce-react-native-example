@@ -16,6 +16,7 @@ import CheckoutScreen from "../screens/user/CheckoutScreen.js";
 import OrderConfirmScreen from "../screens/user/OrderConfirmScreen";
 import ProductDetailScreen from "../screens/user/ProductDetailScreen";
 import EditProductScreen from "../screens/admin/EditProductScreen";
+import ViewReviewsScreen from "../screens/admin/ViewReviewsScreen";
 import ViewOrdersScreen from "../screens/admin/ViewOrdersScreen";
 import ViewOrderDetailScreen from "../screens/admin/ViewOrderDetailScreen";
 import MyOrderScreen from "../screens/user/MyOrderScreen";
@@ -53,6 +54,7 @@ const Routes = () => {
         <Stack.Screen name="orderconfirm" component={OrderConfirmScreen} />
         <Stack.Screen name="productdetail" component={ProductDetailScreen} />
         <Stack.Screen name="vieworder" component={ViewOrdersScreen} />
+        <Stack.Screen name="viewreviews" component={ViewReviewsScreen} />
         <Stack.Screen
           name="vieworderdetails"
           component={ViewOrderDetailScreen}

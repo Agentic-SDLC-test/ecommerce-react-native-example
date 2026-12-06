@@ -34,6 +34,12 @@ export const removeFromWishlist = client.removeFromWishlist;
 export const getDashboard = client.getDashboard;
 export const getUsers = client.getUsers;
 export const uploadPhoto = client.uploadPhoto;
+export const getReviews = client.getReviews;
+export const getReviewEligibility = client.getReviewEligibility;
+export const submitReview = client.submitReview;
+export const getAdminReviews = client.getAdminReviews;
+export const setReviewVisibility = client.setReviewVisibility;
+export const removeReview = client.removeReview;
 export const imageUrl = (filename) => client.imageUrl(filename);
 
 export { getBaseUrl };

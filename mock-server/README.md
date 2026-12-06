@@ -83,5 +83,28 @@ The server starts with pre-seeded data:
 - **8 products**: 2 per category
 - **3 users**: 1 admin + 2 regular users
 - **3 orders**: in various statuses (pending, shipped, delivered)
+- **3 reviews**: user001 on prod001 (5) and prod003 (4), user002 on prod005 (3)
 
 All data is stored in-memory and resets when the server restarts.
+
+## Reviews
+
+| Route | Auth | Notes |
+|-------|------|-------|
+| `GET /reviews?productId=&limit=` | optional | `{ summary: { average, count, distribution }, reviews }`, hidden excluded, newest first, `limit` max 50 (default 20) |
+| `GET /review-eligibility?productId=` | user | `{ canReview, reason, myReview }` |
+| `POST /review` | user | body `{ productId, rating (1-5 int), comment? (<=500) }`; 201 created, 200 edited, 403 if the user has no order containing the product |
+| `GET /admin/reviews` | admin | all reviews incl. hidden |
+| `GET /admin/review-visibility?id=&hidden=true\|false` | admin | reversible hide/show |
+| `GET /admin/delete-review?id=` | admin | permanent removal (404 on repeat) |
+
+Quick check (restart the server first):
+
+```bash
+U=mock-user-token-001; J=mock-user-token-002; A=mock-admin-token-001
+curl -s -XPOST localhost:3002/review -H "x-auth-token: $J" -H 'content-type: application/json' -d '{"productId":"prod001","rating":4}'   # 403 non-purchaser
+curl -s -XPOST localhost:3002/review -H "x-auth-token: $U" -H 'content-type: application/json' -d '{"productId":"prod001","rating":3}'   # 200, edit in place
+curl -s "localhost:3002/reviews?productId=prod001"                                                                                       # count stays 1
+curl -s "localhost:3002/admin/review-visibility?id=review001&hidden=true" -H "x-auth-token: $A"                                            # summary.count -> 0
+curl -s "localhost:3002/admin/delete-review?id=review001" -H "x-auth-token: $A"                                                            # 200, then 404
+```
